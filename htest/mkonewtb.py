@@ -275,6 +275,19 @@ module mkOnew@L@Tb(Empty);
       busyR <= x.rdata[0] == 1;
     endaction
     action if (cyc - markC > 20000) begin $display("FAIL after tick is lowered mid operation the reset takes %0d cycles", cyc - markC); bad <= True; end endaction
+
+    rd(8'hF4);
+    action if (rdR != 32'h0600_000B) begin $display("FAIL arch_id=%08h, want 0600000B", rdR); bad <= True; end endaction
+    rd(8'hF8);
+    action if (rdR != @CRCB@) begin $display("FAIL cap=%08h, want @CRCB@", rdR); bad <= True; end endaction
+    rd(8'hFC);
+    action if (rdR != 32'h0001_0000) begin $display("FAIL version=%08h, want 00010000", rdR); bad <= True; end endaction
+    wr(8'h@STATUS@, 4);
+    wr(8'h@CTRL@, 1);
+    wr(8'h1C, 1);
+    action if (!d.irq) begin $display("FAIL irq_set did not assert irq"); bad <= True; end endaction
+    wr(8'h20, 1);
+    action if (d.irq) begin $display("FAIL irq_clr did not deassert irq"); bad <= True; end endaction
   endseq;
 
   FSM fsm <- mkFSM(test);
@@ -306,6 +319,7 @@ endpackage
 txt = (TEMPLATE.replace("@L@", label)
        .replace("@CRCON@", str(crc_on))
        .replace("@CRC@", "True" if crc_on else "False")
+       .replace("@CRCB@", "1" if crc_on else "0")
        .replace("@ROMBITS@", f"{rom_bits:016X}")
        .replace("@ROMCASES@", rom_cases)
        .replace("@CRCMID@", crc_mid)

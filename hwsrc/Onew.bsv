@@ -27,7 +27,7 @@ endinterface
 
 module mkOnew#(OnewCfg cfg)(OnewIfc#(aw, dw))
     provisos (Mul#(TDiv#(dw, 8), 8, dw), Add#(_a, 8, aw), Add#(_b, 1, dw),
-              Add#(_c, 3, dw), Add#(_d, 8, dw), Add#(_e, 16, dw));
+              Add#(_c, 3, dw), Add#(_d, 8, dw), Add#(_e, 16, dw), Add#(_f, 32, dw));
 
   OnewRegsIfc#(aw, dw) r <- mkOnewRegs(OnewRegsCfg { crc: cfg.crc });
 
@@ -52,6 +52,21 @@ module mkOnew#(OnewCfg cfg)(OnewIfc#(aw, dw))
   endinterface;
   Reg#(Bit#(8)) crcR = zero8;
   if (cfg.crc) crcR <- mkReg(0);
+
+  Reg#(Bool)  swIrq   <- mkReg(False);
+  Wire#(Bool) irqSetW <- mkDWire(False);
+  Wire#(Bool) irqClrW <- mkDWire(False);
+
+  rule track_sw_irq;
+    if (irqClrW) swIrq <= False;
+    else if (irqSetW) swIrq <= True;
+  endrule
+
+  rule drive_id;
+    r.arch_id_in(32'h0600_000B);
+    r.cap_in({ 31'h0, pack(cfg.crc) });
+    r.version_in(32'h0001_0000);
+  endrule
 
   rule mark;
     if (r.cmd_op_wr) pend[1] <= tagged Valid r.cmd_op_wr_val;
@@ -120,12 +135,22 @@ module mkOnew#(OnewCfg cfg)(OnewIfc#(aw, dw))
     r.crc_in(crcFinal(crc8MaximDow, crcR));
   endrule
 
-  interface regs = r.regs;
+  interface RegIf regs;
+    method ActionValue#(RegRsp#(dw)) access(RegReq#(aw, dw) req);
+      if (req.write && req.wstrb[0] == 1) begin
+        Bit#(8) a = truncate(req.addr);
+        if (a == 8'h1C && req.wdata[0] == 1) irqSetW <= True;
+        if (a == 8'h20 && req.wdata[0] == 1) irqClrW <= True;
+      end
+      let rsp <- r.regs.access(req);
+      return rsp;
+    endmethod
+  endinterface
   interface OnewPins pins;
     method Bit#(1) ow_pull = (busy && t < timing(slot).low) ? 1 : 0;
     method Action ow_in(Bit#(1) v); owIn._write(v); endmethod
   endinterface
-  method Bool irq = r.status_done == 1 && r.ctrl_ien == 1;
+  method Bool irq = (r.status_done == 1 || swIrq) && r.ctrl_ien == 1;
 endmodule
 
 endpackage
