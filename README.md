@@ -1,48 +1,66 @@
-# onew
+<div align="center">
 
-1-Wire master.
+<h1>onew</h1>
 
-![maturity](https://img.shields.io/badge/maturity-simulated-yellow) ![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0%20OR%20MulanPSL--2.0-blue)
+<a href="https://github.com/Tape-Out/xrspec"><img alt="spec" src="https://img.shields.io/badge/spec-v0.3-2E3440?style=flat-square"></a>
+<img alt="lang" src="https://img.shields.io/badge/lang-BSV+BH-4C6A92?style=flat-square">
+<img alt="bus" src="https://img.shields.io/badge/bus-flat-5E81AC?style=flat-square">
+<a href="LICENSE-MIT"><img alt="MIT" src="https://img.shields.io/badge/MIT-5E81AC?style=flat-square"></a>
+<a href="LICENSE-APACHE"><img alt="Apache-2.0" src="https://img.shields.io/badge/Apache--2.0-6D8CB5?style=flat-square"></a>
+<a href="LICENSE-MULAN"><img alt="MulanPSL-2.0" src="https://img.shields.io/badge/MulanPSL--2.0-8FC6D6?style=flat-square"></a>
 
-Part of the [Tape-Out](https://github.com/Tape-Out) IP library: Bluespec IP over the
-bus-neutral contracts in [`hwcore`](https://github.com/Tape-Out/hwcore), assembled by
-[`xirang`](https://github.com/Tape-Out/xirang). Maturity runs `planned` -> `simulated` ->
-`fpga-proven` -> `asic-ready` -> `silicon-proven`.
+<sub>1-Wire master with reset, bit/byte operations, CRC-8, software IRQ injection and ID registers.</sub>
 
-## Status
+</div>
 
-Simulated. Software writes an operation to `cmd` (bus reset, write a bit, read a bit, write a byte, read a byte), waits for `status.busy` to fall or for the interrupt, and reads the result. Timing follows table 1 of Maxim application note 126, *1-Wire Communication Through Software*, at standard speed.
+<hr>
 
-The slot table is `OnewSlot.bs`, written in Bluespec Haskell: one equation per kind of slot giving how long the master pulls the line low, when it samples and how long the slot lasts, all in microseconds. `tick` says how many clock cycles make a microsecond, so nothing is multiplied at build time. `Onew.bsv` walks one slot after another and picks the next slot of a byte operation. Bytes read are run through the CRC-8/MAXIM-DOW model of `Gf2` in `hwcore`, and `crc` reads back the CRC of the bytes since the last bus reset.
+<h3>Configuration</h3>
 
-The testbench drives a 1-Wire device model. It checks that a reset gets a presence pulse and pulls low for exactly 480 microseconds, that a written 0x33 reaches the device with 6 and 60 microsecond low times, that Read ROM returns the device ROM number and its CRC, that `done` and the interrupt follow `ien`, that a bus with no device reads no presence, that three cycles per microsecond triple every time, and that lowering `tick` in the middle of an operation, after the counter has passed the new value, does not stall the slot.
+<div align="center">
+<table>
+<tr><th align="center" valign="middle"><small>Knob</small></th><th align="center" valign="middle"><small>Default</small></th><th align="center" valign="middle"><small>Type / Domain</small></th><th align="center" valign="middle"><small>Description</small></th></tr>
+<tr><td align="center" valign="middle"><small><code>crc</code></small></td><td align="center" valign="middle"><small><code>True</code></small></td><td align="center" valign="middle"><small><code>bool</code></small></td><td align="center" valign="middle"><small>Feature toggle crc</small></td></tr>
+</table>
+</div>
 
-| `crc` | off | on |
-| :--: | --: | --: |
-| Area, um2 | 1336 | 1490 |
+<details>
+<summary><sub>Register Map</sub></summary>
 
-## Registers
+<br />
 
-| Offset | Register | Fields |
-| :--: | :-- | :-- |
-| 0x00 | `ctrl` | `ien` |
-| 0x04 | `tick` | clock cycles per microsecond, minus one (99 at reset, for 100 MHz) |
-| 0x08 | `txd` | byte or bit to write |
-| 0x0C | `cmd` | `op`: 0 reset, 1 write bit, 2 read bit, 3 write byte, 4 read byte |
-| 0x10 | `status` | `busy`, `presence`, `done` (write 1 to clear) |
-| 0x14 | `rxd` | byte or bit read by the last operation |
-| 0x18 | `crc` | CRC-8/MAXIM-DOW of the bytes read since the last reset |
+<div align="center">
+<table>
+<tr><th align="center" valign="middle"><small>Offset</small></th><th align="center" valign="middle"><small>Register</small></th><th align="center" valign="middle"><small>Description</small></th></tr>
+<tr><td align="center" valign="middle"><small><code>0x000</code></small></td><td align="center" valign="middle"><small><code>ctrl</code></small></td><td align="center" valign="middle"><small>interrupt enable</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x004</code></small></td><td align="center" valign="middle"><small><code>tick</code></small></td><td align="center" valign="middle"><small>clock cycles per microsecond, minus one</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x008</code></small></td><td align="center" valign="middle"><small><code>txd</code></small></td><td align="center" valign="middle"><small>byte or bit to write</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x00C</code></small></td><td align="center" valign="middle"><small><code>cmd</code></small></td><td align="center" valign="middle"><small>write an operation to start it</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x010</code></small></td><td align="center" valign="middle"><small><code>status</code></small></td><td align="center" valign="middle"><small>operation state</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x014</code></small></td><td align="center" valign="middle"><small><code>rxd</code></small></td><td align="center" valign="middle"><small>byte or bit read by the last operation</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x018</code></small></td><td align="center" valign="middle"><small><code>crc</code></small></td><td align="center" valign="middle"><small>CRC-8/MAXIM-DOW of the bytes read since the last reset</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x01C</code></small></td><td align="center" valign="middle"><small><code>irq_set</code></small></td><td align="center" valign="middle"><small>software interrupt injection (write 1 to set)</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x020</code></small></td><td align="center" valign="middle"><small><code>irq_clr</code></small></td><td align="center" valign="middle"><small>software interrupt clear (write 1 to clear)</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x0F4</code></small></td><td align="center" valign="middle"><small><code>arch_id</code></small></td><td align="center" valign="middle"><small>architecture identifier</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x0F8</code></small></td><td align="center" valign="middle"><small><code>cap</code></small></td><td align="center" valign="middle"><small>hardware capability mask</small></td></tr>
+<tr><td align="center" valign="middle"><small><code>0x0FC</code></small></td><td align="center" valign="middle"><small><code>version</code></small></td><td align="center" valign="middle"><small>IP revision identifier</small></td></tr>
+</table>
+</div>
 
-The line is open drain: `ow_pull` high means pull the pad low, and `ow_i` is the pad level. The board needs a pull-up of about 4.7 kilohm. Overdrive speed, strong pull-up and a hardware search are not implemented; software builds the search from bit reads and writes.
+</details>
 
-## License
+<hr>
 
-任选其一：
+<h3>Usage</h3>
 
-- [MIT](LICENSE-MIT)
-- [Apache 2.0](LICENSE-APACHE)
-- [木兰宽松许可证 第2版](LICENSE-MULAN)
+```console
+$ ran lint onew
+$ ran test onew
+$ ran export onew -f rdl
+```
 
-`SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0`
+<hr>
 
-除非另行说明，你提交的贡献按上述三者同时授权，不附加其他条件。
+<h3>License</h3>
+
+Licensed under [MIT](LICENSE-MIT), [Apache-2.0](LICENSE-APACHE), or [MulanPSL-2.0](LICENSE-MULAN).
